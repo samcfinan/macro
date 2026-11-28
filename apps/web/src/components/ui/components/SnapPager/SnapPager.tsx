@@ -21,6 +21,13 @@ const INITIAL_POSITIONS = [0, -1, 1, -2, 2, -3, 3];
 const QUIET_MS = 350;
 const RAPID_MS = 300;
 const NO_SCROLL_MS = 150;
+const SWIPE_DIRECTION_LOCK_DISTANCE = 10;
+const SWIPE_VELOCITY_ACTIVATION_DISTANCE = 24;
+const SWIPE_VELOCITY_THRESHOLD = 0.4;
+const SWIPE_VELOCITY_WINDOW_MS = 100;
+// Match the 40px left-edge threshold reserved for mobile swipe-back navigation.
+const SWIPE_EDGE_INSET = 40;
+const NATIVE_SCROLL_THRESHOLD = 2;
 // These stationary snap areas never change identity when a calendar slot moves.
 const snapMarkers = Array.from({ length: TRACK_PAGES }, (_, index) => index);
 
@@ -29,6 +36,98 @@ const snapMarkers = Array.from({ length: TRACK_PAGES }, (_, index) => index);
 // 1,000 up to 500px off screen.
 const pageWidth = (element: HTMLElement) =>
   element.getBoundingClientRect().width;
+
+interface TouchSwipeState {
+  id: number;
+  axis: 'x' | 'y' | undefined;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+  startLeft: number;
+  nativeMoved: boolean;
+  verticalScroller: Element | undefined;
+  startScrollTop: number;
+  samples: Array<{ time: number; x: number }>;
+}
+
+function targetElement(target: EventTarget | null): Element | null {
+  if (target instanceof Element) return target;
+  if (target instanceof Node) return target.parentElement;
+  return null;
+}
+
+function findNestedScrollers(target: Element | null, boundary: HTMLElement) {
+  let verticalScroller: Element | undefined;
+  let hasHorizontalScroller = false;
+  let current = target;
+  while (current && current !== boundary) {
+    const style = getComputedStyle(current);
+    if (
+      !verticalScroller &&
+      current.scrollHeight > current.clientHeight &&
+      (style.overflowY === 'auto' || style.overflowY === 'scroll')
+    ) {
+      verticalScroller = current;
+    }
+    if (
+      current.scrollWidth > current.clientWidth &&
+      (style.overflowX === 'auto' || style.overflowX === 'scroll')
+    ) {
+      hasHorizontalScroller = true;
+      break;
+    }
+    current = current.parentElement;
+  }
+  return { verticalScroller, hasHorizontalScroller };
+}
+
+function swipeReleaseVelocity(
+  gesture: TouchSwipeState,
+  endX: number,
+  endTime: number
+) {
+  const samples = gesture.samples.filter(
+    (sample) => endTime - sample.time <= SWIPE_VELOCITY_WINDOW_MS
+  );
+  const lastSample = samples.at(-1);
+  if (!lastSample || endTime > lastSample.time) {
+    samples.push({ time: endTime, x: endX });
+  }
+  const first = samples[0];
+  const last = samples.at(-1);
+  if (!first || !last || last.time <= first.time) return 0;
+  return (last.x - first.x) / (last.time - first.time);
+}
+
+function resolveSwipeStep(
+  gesture: TouchSwipeState,
+  event: TouchEvent,
+  viewportWidth: number
+): -1 | 0 | 1 {
+  const changed = event.changedTouches?.[0];
+  const sameTouch = changed && changed.identifier === gesture.id;
+  const endX = sameTouch ? changed.clientX : gesture.currentX;
+  const endY = sameTouch ? changed.clientY : gesture.currentY;
+  const offset = endX - gesture.startX;
+  if (Math.abs(endY - gesture.startY) >= Math.abs(offset)) return 0;
+
+  const verticalDelta = gesture.verticalScroller
+    ? Math.abs(gesture.verticalScroller.scrollTop - gesture.startScrollTop)
+    : 0;
+  if (verticalDelta >= Math.abs(offset) * 0.5) return 0;
+
+  const activationDistance = Math.min(72, Math.max(40, viewportWidth * 0.18));
+  const velocity = swipeReleaseVelocity(gesture, endX, event.timeStamp);
+  const commitsByDistance = Math.abs(offset) >= activationDistance;
+  const commitsByVelocity =
+    Math.abs(offset) >= SWIPE_VELOCITY_ACTIVATION_DISTANCE &&
+    Math.abs(velocity) >= SWIPE_VELOCITY_THRESHOLD &&
+    Math.sign(velocity) === Math.sign(offset);
+
+  if (!commitsByDistance && !commitsByVelocity) return 0;
+  return offset < 0 ? 1 : -1;
+}
 
 type SnapPagerPhase = 'idle' | 'scrolling';
 interface PagerState {
@@ -114,6 +213,7 @@ export function createSnapPager(
   let queuedTarget: number | undefined;
   let reportedPosition = 0;
   let touchHeld = false;
+  let touchSwipe: TouchSwipeState | undefined;
   let pointerHeld = false;
   let needsAlignment = false;
   let initialScroll = false;
@@ -322,13 +422,138 @@ export function createSnapPager(
     // An old scrollend is not proof that a new wheel's momentum has ended.
     if (!held() && phase() !== 'idle') startFrame();
   };
-  const touchStart = () => {
+  const touchStart = (event: TouchEvent) => {
     if (!touchHeld) cancelRequests();
     touchHeld = true;
+    touchSwipe = undefined;
     clearNoScroll();
     startFrame();
+
+    // Track single-finger swipes passively so a nested vertical scroller (such
+    // as FullCalendar's time grid on iOS) that traps horizontal scroll chaining
+    // still navigates to the adjacent page on release.
+    if (!viewport || locked() || nativeScrolling()) return;
+    if (!event.touches || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    if (
+      touch.clientX <= SWIPE_EDGE_INSET ||
+      (window.innerWidth > 0 &&
+        touch.clientX >= window.innerWidth - SWIPE_EDGE_INSET)
+    ) {
+      return;
+    }
+    const startEl = targetElement(event.target);
+    if (startEl?.closest('[data-snap-pager-ignore], .fc-event-resizer')) {
+      return;
+    }
+
+    const { verticalScroller, hasHorizontalScroller } = findNestedScrollers(
+      startEl,
+      viewport
+    );
+    if (hasHorizontalScroller) return;
+
+    touchSwipe = {
+      id: touch.identifier,
+      axis: undefined,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      currentX: touch.clientX,
+      currentY: touch.clientY,
+      startLeft: viewport.scrollLeft,
+      nativeMoved: false,
+      verticalScroller,
+      startScrollTop: verticalScroller?.scrollTop ?? 0,
+      samples: [{ time: event.timeStamp, x: touch.clientX }],
+    };
   };
+
+  const touchMove = (event: TouchEvent) => {
+    const gesture = touchSwipe;
+    if (!gesture || !viewport || locked()) {
+      touchSwipe = undefined;
+      return;
+    }
+    if (!event.touches || event.touches.length !== 1) {
+      touchSwipe = undefined;
+      return;
+    }
+    const touch = event.touches[0];
+    if (!touch || touch.identifier !== gesture.id) {
+      touchSwipe = undefined;
+      return;
+    }
+
+    if (
+      nativeScrolling() ||
+      Math.abs(viewport.scrollLeft - gesture.startLeft) >=
+        NATIVE_SCROLL_THRESHOLD
+    ) {
+      gesture.nativeMoved = true;
+      return;
+    }
+
+    gesture.currentX = touch.clientX;
+    gesture.currentY = touch.clientY;
+    gesture.samples.push({ time: event.timeStamp, x: touch.clientX });
+    while (
+      gesture.samples.length > 2 &&
+      event.timeStamp - gesture.samples[0].time > SWIPE_VELOCITY_WINDOW_MS
+    ) {
+      gesture.samples.shift();
+    }
+
+    const deltaX = touch.clientX - gesture.startX;
+    const deltaY = touch.clientY - gesture.startY;
+    if (gesture.axis === undefined) {
+      if (Math.hypot(deltaX, deltaY) < SWIPE_DIRECTION_LOCK_DISTANCE) return;
+      gesture.axis = Math.abs(deltaX) > Math.abs(deltaY) ? 'x' : 'y';
+    }
+  };
+
+  const finishTouchSwipe = (
+    gesture: TouchSwipeState | undefined,
+    event: TouchEvent
+  ) => {
+    if (
+      !gesture ||
+      !viewport?.clientWidth ||
+      locked() ||
+      nativeScrolling() ||
+      gesture.nativeMoved ||
+      gesture.axis !== 'x'
+    ) {
+      return false;
+    }
+    if (
+      Math.abs(viewport.scrollLeft - gesture.startLeft) >=
+      NATIVE_SCROLL_THRESHOLD
+    ) {
+      return false;
+    }
+
+    const step = resolveSwipeStep(gesture, event, pageWidth(viewport));
+    if (step === 0) return false;
+
+    command(step);
+    return true;
+  };
+
   const touchEnd = (event: TouchEvent) => {
+    if (event.touches.length) {
+      touchSwipe = undefined;
+      return;
+    }
+    const gesture = touchSwipe;
+    touchSwipe = undefined;
+    touchHeld = false;
+    if (finishTouchSwipe(gesture, event)) return;
+    release();
+  };
+
+  const touchCancel = (event: TouchEvent) => {
+    touchSwipe = undefined;
     if (event.touches.length) return;
     touchHeld = false;
     release();
@@ -392,10 +617,11 @@ export function createSnapPager(
     element.removeEventListener('scrollend', onScrollEnd);
     element.removeEventListener('wheel', onWheel);
     element.removeEventListener('touchstart', touchStart, true);
+    element.removeEventListener('touchmove', touchMove, true);
     element.removeEventListener('pointerdown', pointerStart, true);
     if (viewport !== element) return;
     window.removeEventListener('touchend', touchEnd, true);
-    window.removeEventListener('touchcancel', touchEnd, true);
+    window.removeEventListener('touchcancel', touchCancel, true);
     window.removeEventListener('pointerup', pointerEnd, true);
     window.removeEventListener('pointercancel', pointerEnd, true);
     clearFrame();
@@ -403,6 +629,7 @@ export function createSnapPager(
     clearNoScroll();
     viewport = undefined;
     touchHeld = false;
+    touchSwipe = undefined;
     pointerHeld = false;
     commandTarget = undefined;
     queuedTarget = undefined;
@@ -453,6 +680,7 @@ export function createSnapPager(
       commandTarget = undefined;
       queuedTarget = undefined;
       lastCommandAt = undefined;
+      touchSwipe = undefined;
       reportedPosition = 0;
       needsAlignment = false;
       batch(() => {
@@ -472,7 +700,10 @@ export function createSnapPager(
     },
     setLocked(value) {
       if (value === locked()) return;
-      if (value) cancelRequests();
+      if (value) {
+        touchSwipe = undefined;
+        cancelRequests();
+      }
       setLockedSignal(value);
       if (value) {
         lockedPosition = position();
@@ -498,12 +729,16 @@ export function createSnapPager(
         passive: true,
         capture: true,
       });
+      element.addEventListener('touchmove', touchMove, {
+        passive: true,
+        capture: true,
+      });
       element.addEventListener('pointerdown', pointerStart, {
         passive: true,
         capture: true,
       });
       window.addEventListener('touchend', touchEnd, true);
-      window.addEventListener('touchcancel', touchEnd, true);
+      window.addEventListener('touchcancel', touchCancel, true);
       window.addEventListener('pointerup', pointerEnd, true);
       window.addEventListener('pointercancel', pointerEnd, true);
       if (width) {
