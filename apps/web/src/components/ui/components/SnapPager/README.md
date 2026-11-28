@@ -30,6 +30,9 @@ Page descriptors expose a stable `key` and a changing logical `position`.
 - Native touch and desktop trackpad gestures use the same snap track. Stationary
   snap markers retain their DOM identity while the seven mounted slots are
   reassigned on every scroll or frame sample, including during momentum.
+- When a nested vertical scroller absorbs a horizontal touch gesture and native
+  `scrollLeft` never moves, a passive touch-swipe fallback steps to the adjacent
+  page on release while ignoring vertical scrolls, edge swipes, and locked drags.
 - `fractionalPosition` follows the viewport continuously; `position` rounds to
   the nearest page. Assign content from `page.position()` without waiting for
   settlement. `nativeScrolling()` stays true until a native gesture is idle.
