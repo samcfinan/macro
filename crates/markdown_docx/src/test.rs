@@ -202,3 +202,62 @@ fn external_image_links_stay_links_when_not_embedded() {
     assert!(rels.contains("https://example.com/p.png"), "{rels}");
     assert!(part(&docx, "word/document.xml").contains("[photo]"));
 }
+
+const MENTION: &str = r#"<m-document-mention>{"documentId":"doc-1","blockName":"md","documentName":"Plan"}</m-document-mention>"#;
+
+#[test]
+fn a_mention_closes_the_elements_around_it() {
+    let table = body(&format!(
+        "| a | b |\n|---|---|\n| {MENTION} | x |\n\nafter table"
+    ));
+    assert!(table.contains("<w:tbl>"), "{table}");
+    assert!(table.contains("after table"), "{table}");
+
+    let list = body(&format!("- {MENTION}\n\nafter list"));
+    assert_eq!(count(&list, "<w:numPr>"), 1, "{list}");
+    assert!(list.contains("after list"), "{list}");
+
+    let heading = body(&format!("# {MENTION}\n\nafter heading"));
+    assert_eq!(count(&heading, "Heading1"), 1, "{heading}");
+
+    let paragraphs = body(&format!("see {MENTION}\n\nnext"));
+    assert_eq!(count(&paragraphs, "<w:p "), 2, "{paragraphs}");
+
+    let bold = body(&format!("**{MENTION}** plain"));
+    assert_eq!(count(&bold, "<w:b />"), 1, "{bold}");
+}
+
+#[test]
+fn a_tag_closes_only_on_its_own_line() {
+    let xml = body("a <m-x> b\n\n```\n</m-x>\n```\n\nafter");
+    assert!(xml.contains("after"), "{xml}");
+    assert!(xml.contains("&lt;/m-x&gt;"), "{xml}");
+}
+
+#[test]
+fn html_blocks_show_mention_labels_not_json() {
+    let xml = body(&format!(
+        "<details>\n<summary>{MENTION} notes</summary>\n\nbody\n</details>"
+    ));
+    assert!(xml.contains("Plan notes"), "{xml}");
+    assert!(!xml.contains("documentId"), "{xml}");
+}
+
+#[test]
+fn line_breaks_inside_a_block_are_kept() {
+    let xml = body("one\ntwo");
+    assert!(xml.contains(r#"<w:br w:type="textWrapping" />"#), "{xml}");
+}
+
+#[test]
+fn a_repeated_image_is_decoded_once() {
+    let calls = std::cell::Cell::new(0);
+    let image = png(10, 10);
+    let markdown = "![a](a.png) ".repeat(50);
+    let docx = convert_with(&markdown, &|_| {
+        calls.set(calls.get() + 1);
+        Some(image.clone())
+    });
+    assert_eq!(calls.get(), 1);
+    assert_eq!(count(&part(&docx, "word/document.xml"), "<pic:pic"), 50);
+}

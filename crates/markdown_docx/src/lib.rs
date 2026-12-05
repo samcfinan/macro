@@ -18,6 +18,7 @@ mod test;
 
 use docx_rs::*;
 use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use std::collections::HashMap;
 use std::io::Cursor;
 
 use styles::*;
@@ -67,9 +68,26 @@ pub fn markdown_to_docx(markdown: &str, options: &DocxOptions<'_>) -> Result<Vec
     let mut converter = Converter::new(options);
     // Source offset up to which a Macro tag has already been written.
     let mut consumed = 0;
+    // For each open element, whether its start was handled. An end carries
+    // the whole element's range, so it is matched to its start, not checked
+    // against `consumed`: an element around a tag must still close.
+    let mut opened: Vec<bool> = Vec::new();
     for (event, range) in Parser::new_ext(markdown, MARKDOWN_OPTIONS).into_offset_iter() {
-        if range.start < consumed {
-            continue;
+        let hidden = range.start < consumed;
+        match &event {
+            Event::Start(_) => {
+                opened.push(!hidden);
+                if hidden {
+                    continue;
+                }
+            }
+            Event::End(_) => {
+                if opened.pop() == Some(false) {
+                    continue;
+                }
+            }
+            _ if hidden => continue,
+            _ => {}
         }
         if matches!(event, Event::InlineHtml(_))
             && let Some(tag) = macro_tags::parse(&markdown[range.start..], options.app_origin)
@@ -128,6 +146,8 @@ struct Converter<'a> {
     options: &'a DocxOptions<'a>,
     /// PNG bytes embedded so far, against [`images::MAX_EMBEDDED_BYTES`].
     embedded_bytes: usize,
+    /// Each image destination's picture and PNG size, once decoded.
+    pictures: HashMap<String, Option<(Pic, usize)>>,
     blocks: Vec<Block>,
     inline: Vec<Inline>,
     format: Format,
@@ -150,6 +170,7 @@ impl<'a> Converter<'a> {
         Self {
             options,
             embedded_bytes: 0,
+            pictures: HashMap::new(),
             blocks: Vec::new(),
             inline: Vec::new(),
             format: Format::default(),
@@ -184,7 +205,9 @@ impl<'a> Converter<'a> {
             // Word equations need OMML; the prototype keeps the LaTeX source.
             Event::InlineMath(tex) => self.code_run(&format!("${tex}$")),
             Event::DisplayMath(tex) => self.code_run(&format!("$${tex}$$")),
-            Event::SoftBreak => self.text(" "),
+            // The external export writes a line break inside a block as a
+            // bare newline.
+            Event::SoftBreak => self.line_break(),
             Event::HardBreak => self.line_break(),
             Event::Rule => {
                 self.flush();
@@ -217,8 +240,7 @@ impl<'a> Converter<'a> {
                 let hyperlink = Hyperlink::new(url, HyperlinkType::External).add_run(run);
                 self.inline.push(Inline::Link(Box::new(hyperlink)));
             }
-            Some((label, _)) => self.text(&label),
-            None => self.text(&format!("[unsupported: {}]", tag.name)),
+            _ => self.text(&tag.label()),
         }
     }
 
@@ -441,12 +463,25 @@ impl<'a> Converter<'a> {
             return;
         };
         let budget = images::MAX_EMBEDDED_BYTES.saturating_sub(self.embedded_bytes);
-        let picture = (self.options.images)(&image.url)
-            .and_then(|bytes| images::picture(&bytes, TEXT_WIDTH, budget));
-        if let Some((picture, size)) = picture {
-            self.embedded_bytes += size;
-            self.push_run(Run::new().add_image(picture));
-            return;
+        if budget > 0 {
+            // Each destination is decoded once however often it repeats.
+            let resolve = self.options.images;
+            let picture = self
+                .pictures
+                .entry(image.url.clone())
+                .or_insert_with(|| {
+                    resolve(&image.url).and_then(|bytes| {
+                        images::picture(&bytes, TEXT_WIDTH, images::MAX_EMBEDDED_BYTES)
+                    })
+                })
+                .as_ref()
+                .filter(|(_, size)| *size <= budget)
+                .cloned();
+            if let Some((picture, size)) = picture {
+                self.embedded_bytes += size;
+                self.push_run(Run::new().add_image(picture));
+                return;
+            }
         }
         let label = if image.alt.is_empty() {
             "image"

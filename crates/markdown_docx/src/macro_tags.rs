@@ -5,6 +5,7 @@
 use nom::{
     IResult, Parser,
     bytes::complete::{tag, take_until, take_while1},
+    character::complete::not_line_ending,
     sequence::delimited,
 };
 
@@ -17,12 +18,25 @@ pub struct MacroTag {
     pub link: Option<(String, String)>,
 }
 
+impl MacroTag {
+    /// The text a tag shows when it cannot be a link.
+    pub fn label(&self) -> String {
+        match &self.link {
+            Some((label, _)) => label.clone(),
+            None => format!("[unsupported: {}]", self.name),
+        }
+    }
+}
+
 /// The tag at the start of `source`, with document links under `app_origin`.
+/// The export writes each tag on one line, so the closing tag is looked for
+/// only on the line the tag opens on.
 pub fn parse(source: &str, app_origin: &str) -> Option<MacroTag> {
     let (rest, name) = opening(source).ok()?;
+    let (_, line) = not_line_ending::<&str, nom::error::Error<&str>>(rest).ok()?;
     let close = format!("</m-{name}>");
-    let (after, payload) = body(rest, &close).ok()?;
-    let length = source.len() - after.len();
+    let (after, payload) = body(line, &close).ok()?;
+    let length = source.len() - rest.len() + line.len() - after.len();
     let link = matches!(name, "document-mention" | "document-card")
         .then(|| document_link(payload, app_origin))
         .flatten();

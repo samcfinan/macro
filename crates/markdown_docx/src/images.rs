@@ -3,7 +3,7 @@
 //! stays as alt text, since `Pic::new` panics on bytes it cannot read.
 
 use docx_rs::Pic;
-use image::{DynamicImage, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use std::io::Cursor;
 
 /// The most PNG bytes one document embeds. Images past it stay as alt text.
@@ -59,6 +59,17 @@ fn decode(bytes: &[u8]) -> Option<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
-    reader.limits(limits);
-    reader.decode().ok()
+    reader.limits(limits.clone());
+    // Photos store their rotation as EXIF, which the PNG re-encode drops:
+    // turn the pixels instead.
+    let mut decoder = reader.into_decoder().ok()?;
+    // `into_decoder` checks dimensions only; refuse a pixel buffer past the
+    // allocation limit before decoding, as `ImageReader::decode` does.
+    limits.reserve(decoder.total_bytes()).ok()?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut decoded = DynamicImage::from_decoder(decoder).ok()?;
+    decoded.apply_orientation(orientation);
+    Some(decoded)
 }

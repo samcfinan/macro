@@ -1,6 +1,7 @@
 //! The little raw HTML Markdown exports carry. Not a sanitizer: markup is only
 //! ever dropped, and what is left is written as Word text.
 
+use crate::macro_tags;
 use nom::{
     IResult, Parser,
     bytes::complete::{tag, take_until},
@@ -17,12 +18,21 @@ pub fn tag_name(tag: &str) -> Option<(String, bool)> {
     Some((name.to_ascii_lowercase(), closing.is_some()))
 }
 
-/// The visible text of an HTML block, split where block elements end.
+/// The visible text of an HTML block, split where block elements end. A
+/// Macro tag shows its label, never its JSON.
 pub fn text_lines(html: &str) -> Vec<String> {
     let mut text = String::new();
     let mut rest = html;
     while let Ok((after, (before, tag))) = text_then_tag(rest) {
         text.push_str(before);
+        let at_tag = rest.get(before.len()..).unwrap_or_default();
+        if let Some(macro_tag) = macro_tags::parse(at_tag, "")
+            && let Some(remaining) = at_tag.get(macro_tag.length..)
+        {
+            text.push_str(&macro_tag.label());
+            rest = remaining;
+            continue;
+        }
         match tag_name(tag).as_ref().map(|(name, _)| name.as_str()) {
             Some("br" | "p" | "div" | "li" | "tr" | "summary" | "details" | "blockquote") => {
                 text.push('\n')
