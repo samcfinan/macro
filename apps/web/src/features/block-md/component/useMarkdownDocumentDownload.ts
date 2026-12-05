@@ -1,4 +1,4 @@
-import { beginInteraction } from '@app/observability/flow';
+import { startUiOperation } from '@app/observability/ui-operation';
 import {
   editorStateAsMarkdown,
   getSaveState,
@@ -41,19 +41,24 @@ export function useDownloadDocumentAsWord() {
   const fileName = () => persistedName() || fallbackName();
 
   return createCallback(async () => {
-    const interaction = beginInteraction('markdown.download_docx', {
+    const operation = startUiOperation('markdown.download_docx', {
       attributes: { 'document.id': documentId() },
     });
     try {
-      const result = await loadMarkdownDocx(documentId(), interaction.span);
+      const result = await operation.run(() =>
+        loadMarkdownDocx(documentId(), operation.span)
+      );
       if (result.isErr()) {
+        operation.finish('error');
         toast.failure('Failed to download as Word');
         return;
       }
       const blob = new Blob([result.value], { type: DOCX_TYPE });
-      await downloadFile(blob, `${fileName()}.docx`);
-    } finally {
-      interaction.end();
+      const { saved } = await downloadFile(blob, `${fileName()}.docx`);
+      operation.finish(saved ? 'success' : 'cancelled');
+    } catch (error) {
+      operation.finish('error');
+      throw error;
     }
   });
 }
