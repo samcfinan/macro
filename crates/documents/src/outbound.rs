@@ -11,6 +11,8 @@ pub mod editing_activity;
 pub mod editing_worker_client;
 #[cfg(feature = "ai_tools")]
 pub mod lexical_comment_marks;
+#[cfg(feature = "ai_tools")]
+pub mod markdown_docx_sources;
 #[cfg(feature = "markdown_init")]
 pub mod markdown_init;
 #[cfg(feature = "document_create_adapters")]

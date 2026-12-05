@@ -40,5 +40,8 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   after the released-attachment drain and bounded trash expiry ship. Dry-run
   first with an absolute `--state-file`; keep its probe outside the `OFFSET 0`
   fence or stale statistics read every Source row.
+- The markdown Word export (`domain/markdown_docx.rs`) reads only images whose
+  URL is `{StaticFilePublicUrl}/file/{uuid}`, through the static file service;
+  never fetch an author-chosen image URL from the server.
 - Realtime sync is `services/sync_service`; discussion comments are the
   `messages` toolset (only the mark-placing `CommentOnText` lives here).

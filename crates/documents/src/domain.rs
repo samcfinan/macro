@@ -24,6 +24,9 @@ pub mod markdown_backfill;
 /// Revision-checked reads and writes of a markdown document's body.
 #[cfg(feature = "ai_tools")]
 pub mod markdown_body;
+/// Markdown documents exported as Word files.
+#[cfg(feature = "ai_tools")]
+pub mod markdown_docx;
 
 #[cfg(feature = "document_create")]
 pub mod create;

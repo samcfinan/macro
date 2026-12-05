@@ -139,8 +139,8 @@ use macro_authorization::{
 use macro_env_var::maybe_env_vars;
 use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use macro_service_urls::{
-    AiEditingWorkerUrl, ConnectionGatewayUrl, LexicalServiceUrl, StaticFileServiceUrl,
-    SyncServiceUrl,
+    AiEditingWorkerUrl, ConnectionGatewayUrl, LexicalServiceUrl, StaticFilePublicUrl,
+    StaticFileServiceUrl, SyncServiceUrl,
 };
 use macro_sha_count_client::Redis;
 use notification::domain::service::{
@@ -1956,6 +1956,22 @@ async fn run_server() -> anyhow::Result<()> {
             AiEditingWorkerUrl::new()?.to_string(),
         ),
     );
+    // Word export of markdown documents: the body from the lexical service and
+    // uploaded images from the static file service, under a request timeout.
+    let markdown_docx = Arc::new(
+        documents_hex::domain::markdown_docx::MarkdownDocxExporter::new(
+            (*lexical_client).clone(),
+            static_file_service_client::StaticFileServiceClient::with_timeout(
+                config.internal_api_key.to_string(),
+                StaticFileServiceUrl::new()?.to_string(),
+                std::time::Duration::from_secs(10),
+            ),
+            documents_hex::domain::markdown_docx::DocxOrigins {
+                app: url::Url::parse(macro_service_urls::AppServiceUrl::new()?.as_ref())?,
+                static_files: url::Url::parse(StaticFilePublicUrl::new()?.as_ref())?,
+            },
+        ),
+    );
     let document_ai_usage =
         ai_usage::pg_recorder_with_enforcement(db.clone(), config.enable_ai_usage_enforcement);
     // Document and canvas AI edits over HTTP share the channel agent's admission.
@@ -3304,6 +3320,7 @@ async fn run_server() -> anyhow::Result<()> {
             creator: document_creator,
             ai_editing: document_ai_editing,
             editing_worker,
+            markdown_docx,
             messages: message_service.clone(),
             canvas: canvas_routes,
             spreadsheet: document_spreadsheet,

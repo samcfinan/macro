@@ -5,6 +5,7 @@
 //! - `GET /{document_id}` — get document metadata
 //! - `GET /slug/{slug}` - get document by team slug
 //! - `POST /{document_id}/ai-edit` — edit a markdown document by instructions
+//! - `GET /{document_id}/markdown/docx` — download a markdown document as a Word file
 //! - `POST /{document_id}/comments/text` — start a comment thread on a quoted passage
 //! - `POST /{document_id}/spreadsheet/read`, `/calculate`, `/edits`, `/ai-edit` —
 //!   read, calculate and edit a native spreadsheet, by operations or instructions
@@ -65,6 +66,8 @@ pub mod get_short_id;
 pub mod get_text;
 #[cfg(feature = "ai_tools")]
 pub mod markdown_body;
+#[cfg(feature = "ai_tools")]
+pub mod markdown_docx;
 #[cfg(feature = "ai_tools")]
 pub mod presentation;
 pub mod put_interaction;
@@ -226,6 +229,13 @@ pub type DefaultDocumentCreator<T> = crate::domain::create::DocumentCreator<
 #[cfg(feature = "ai_tools")]
 pub type DefaultEditingWorker = crate::outbound::editing_worker_client::ReqwestEditingWorkerClient;
 
+/// Word export of markdown documents behind the docx download route.
+#[cfg(feature = "ai_tools")]
+pub type DefaultMarkdownDocxExporter = crate::domain::markdown_docx::MarkdownDocxExporter<
+    LexicalClient,
+    static_file_service_client::StaticFileServiceClient,
+>;
+
 /// Router state containing document router dependencies.
 pub struct DocumentRouterState<T, Svc, Auth> {
     /// The document service implementation.
@@ -251,6 +261,9 @@ pub struct DocumentRouterState<T, Svc, Auth> {
     /// serves revision-checked markdown body reads and writes.
     #[cfg(feature = "ai_tools")]
     pub editing_worker: Arc<DefaultEditingWorker>,
+    /// Exports markdown documents as Word files.
+    #[cfg(feature = "ai_tools")]
+    pub markdown_docx: Arc<DefaultMarkdownDocxExporter>,
     /// The shared message service comment threads are posted through.
     #[cfg(feature = "ai_tools")]
     pub messages: Arc<dyn messages::domain::api::MessageServiceApi>,
@@ -323,6 +336,8 @@ impl<T, Svc, Auth> Clone for DocumentRouterState<T, Svc, Auth> {
             ai_editing: self.ai_editing.clone(),
             #[cfg(feature = "ai_tools")]
             editing_worker: self.editing_worker.clone(),
+            #[cfg(feature = "ai_tools")]
+            markdown_docx: self.markdown_docx.clone(),
             #[cfg(feature = "ai_tools")]
             messages: self.messages.clone(),
             canvas: self.canvas.clone(),
@@ -525,6 +540,11 @@ where
         "/{document_id}/markdown",
         axum::routing::get(markdown_body::get_markdown_handler::<T, Svc, Auth>)
             .put(markdown_body::write_markdown_handler::<T, Svc, Auth>),
+    );
+    #[cfg(feature = "ai_tools")]
+    let document_id_routes = document_id_routes.route(
+        "/{document_id}/markdown/docx",
+        axum::routing::get(markdown_docx::export_markdown_docx_handler::<T, Svc, Auth>),
     );
 
     let document_id_routes = document_id_routes.layer(middleware::from_fn_with_state(

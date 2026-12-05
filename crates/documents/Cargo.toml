@@ -32,6 +32,11 @@ ai_tools = [
   "dep:docx_engine",
   "dep:fig_engine",
   "dep:async-trait",
+  "dep:lexical_client",
+  "dep:markdown_docx",
+  "dep:static_file_service_client",
+  "dep:url",
+  "dep:urlencoding",
   "dep:loro",
   "dep:macro_tower_layers",
   "dep:messages",
@@ -210,12 +215,16 @@ messages = { path = "../messages", optional = true, features = ["ports"] }
 model_file_type = { path = "../model_file_type", optional = true }
 ai_engine = { path = "../ai_engine", optional = true }
 docx_engine = { path = "../docx_engine", optional = true }
+markdown_docx = { path = "../markdown_docx", optional = true }
 fig_engine = { path = "../fig_engine", optional = true }
 pptx_engine = { path = "../pptx_engine", optional = true, features = ["embedded-fonts", "schema"] }
 psd_engine = { path = "../psd_engine", optional = true }
 reqwest = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
+static_file_service_client = { path = "../static_file_service_client", optional = true }
+url = { workspace = true, optional = true }
+urlencoding = { workspace = true, optional = true }
 
 
 # Attachment
