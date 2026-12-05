@@ -1,5 +1,6 @@
 import { throwOnErr } from '@core/util/result';
 import { utf8Encode } from '@core/util/string';
+import type { Span } from '@macro-inc/observability';
 import { refetchHistory } from '@queries/history/history';
 import { storageServiceClient } from '@service-storage/client';
 import type { HistoryVersionId } from '@service-sync/client';
@@ -21,6 +22,13 @@ export async function loadMarkdownCachedSnapshot(
 ): Promise<Uint8Array | undefined> {
   const result = await storageServiceClient.fetchCachedSnapshot(documentId);
   return result.isOk() ? result.value : undefined;
+}
+
+/** The document as a Word file, converted by the storage service. */
+export async function loadMarkdownDocx(documentId: string, span: Span) {
+  return await storageServiceClient.exportMarkdownDocx(documentId, {
+    trace: { parentSpan: span },
+  });
 }
 
 async function saveMarkdownDocument(

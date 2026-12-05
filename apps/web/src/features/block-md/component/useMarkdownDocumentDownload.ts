@@ -1,3 +1,4 @@
+import { beginInteraction } from '@app/observability/flow';
 import {
   editorStateAsMarkdown,
   getSaveState,
@@ -7,6 +8,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import { createCallback } from '@solid-primitives/rootless';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { loadMarkdownDocx } from '../queries/markdown-document-operations';
+
+const DOCX_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export function useDownloadDocumentAsMarkdownText() {
   const { persistedName, fallbackName, state } = useMarkdownDocument();
@@ -24,6 +29,32 @@ export function useDownloadDocumentAsMarkdownText() {
       downloadFile(blob, fileNameWithExtension),
       'markdown-download'
     );
+  });
+}
+
+/**
+ * Downloads the document as a Word file. The storage service converts its
+ * saved content, so the last few keystrokes may not be in it yet.
+ */
+export function useDownloadDocumentAsWord() {
+  const { documentId, persistedName, fallbackName } = useMarkdownDocument();
+  const fileName = () => persistedName() || fallbackName();
+
+  return createCallback(async () => {
+    const interaction = beginInteraction('markdown.download_docx', {
+      attributes: { 'document.id': documentId() },
+    });
+    try {
+      const result = await loadMarkdownDocx(documentId(), interaction.span);
+      if (result.isErr()) {
+        toast.failure('Failed to download as Word');
+        return;
+      }
+      const blob = new Blob([result.value], { type: DOCX_TYPE });
+      await downloadFile(blob, `${fileName()}.docx`);
+    } finally {
+      interaction.end();
+    }
   });
 }
 

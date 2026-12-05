@@ -2,6 +2,7 @@ import {
   ChatWithAgentIcon,
   openChatWithAgent,
 } from '@app/features/chat/ChatWithAgentButton';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
@@ -10,6 +11,7 @@ import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import {
   enableHistoryComponent,
+  enableMarkdownDocxExport,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
@@ -18,6 +20,7 @@ import ArrowsOutLineHorizontal from '@icon/system/regular/arrows-out-line-horizo
 import ClockCounterClockwise from '@icon/system/regular/clock-counter-clockwise.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import Download from '@icon/system/regular/download.svg';
+import FileDoc from '@icon/system/regular/file-doc.svg';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import IconLink from '@icon/system/regular/link.svg';
 import TerminalWindowIcon from '@icon/system/regular/terminal-window.svg';
@@ -31,6 +34,7 @@ import { useMarkdownName } from './MarkdownNameProvider';
 import {
   useCopyDocumentAsMarkdown,
   useDownloadDocumentAsMarkdownText,
+  useDownloadDocumentAsWord,
 } from './useMarkdownDocumentDownload';
 
 function useMarkdownShareModal() {
@@ -66,6 +70,8 @@ export function useMarkdownDocumentTools() {
   const { displayName } = useMarkdownName();
   const copyAsMarkdown = useCopyDocumentAsMarkdown();
   const downloadAsMarkdownText = useDownloadDocumentAsMarkdownText();
+  const downloadAsWord = useDownloadDocumentAsWord();
+  const docxExport = useFeatureFlag(enableMarkdownDocxExport);
   const openShare = useMarkdownShareModal();
   const dispatchAgentActions = useDispatchAgentSplitFileActions();
   const isTask = kind() === 'task';
@@ -80,7 +86,8 @@ export function useMarkdownDocumentTools() {
   const copyBranchName = () =>
     copyBranchNameToClipboard(documentId(), { silent: true });
 
-  const fileOperations: FileOperation[] = [
+  // An accessor, so the flag-gated Word download appears once the flag loads.
+  const fileOperations = (): FileOperation[] => [
     { op: 'copy' },
     { op: 'rename' },
     { op: 'moveToProject' },
@@ -112,6 +119,16 @@ export function useMarkdownDocumentTools() {
       icon: Download,
       action: downloadAsMarkdownText,
     },
+    ...(docxExport().enabled
+      ? ([
+          {
+            group: 'file' as const,
+            label: 'Download as Word',
+            icon: FileDoc,
+            action: downloadAsWord,
+          },
+        ] satisfies FileOperation[])
+      : []),
     { op: 'delete' },
   ];
 

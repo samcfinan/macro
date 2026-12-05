@@ -628,6 +628,14 @@ export const enableEmailDraftReply = defineFlag({
   default: onInDev,
 });
 
+// "Download as Word" in a markdown document's file menu: the storage service
+// converts the document to .docx.
+export const enableMarkdownDocxExport = defineFlag({
+  key: 'enable-markdown-docx-export',
+  env: 'ENABLE_MARKDOWN_DOCX_EXPORT',
+  default: onInDev,
+});
+
 export const enableHistoryComponent = defineFlag({
   key: 'enable-history-component',
   env: 'ENABLE_HISTORY_COMPONENT',
