@@ -36,7 +36,9 @@ impl StaticFileServiceClient {
     #[tracing::instrument(skip(self), err)]
     pub async fn read_file_bounded(&self, file_id: &str, max_bytes: usize) -> Result<bytes::Bytes> {
         let full_url = format!("{}/file/{}", self.url, file_id);
-        let mut response = self.client.get(&full_url).send().await?;
+        let mut headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        let mut response = self.client.get(&full_url).headers(headers).send().await?;
         let status_code = response.status();
         if status_code == reqwest::StatusCode::NOT_FOUND {
             anyhow::bail!("File not found: {}", file_id);

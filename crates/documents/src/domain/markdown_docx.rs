@@ -12,7 +12,7 @@ use anyhow::Context;
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
 use futures::{StreamExt, stream};
 use model::document::DocumentBasic;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use tracing::Instrument;
 use url::Url;
@@ -36,23 +36,29 @@ pub const DOCX_CONTENT_TYPE: &str =
 
 /// Reads a document's body as external Markdown.
 pub trait ExternalMarkdownReader: Send + Sync {
+    /// Why a body could not be read.
+    type Err: std::error::Error + Send + Sync + 'static;
+
     /// The current body as GitHub-flavored Markdown, as it is exported for
     /// use outside Macro.
     fn external_markdown(
         &self,
         document_id: &str,
-    ) -> impl Future<Output = anyhow::Result<String>> + Send;
+    ) -> impl Future<Output = Result<String, Self::Err>> + Send;
 }
 
 /// Reads images stored as Macro static files.
 pub trait StaticImageReader: Send + Sync {
+    /// Why an image could not be read.
+    type Err: std::error::Error + Send + Sync + 'static;
+
     /// The bytes of static file `file_id`, failing for one larger than
     /// `max_bytes` before reading more than that.
     fn read_image(
         &self,
         file_id: Uuid,
         max_bytes: usize,
-    ) -> impl Future<Output = anyhow::Result<Vec<u8>>> + Send;
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Err>> + Send;
 }
 
 /// The origins an export links to and recognizes.
@@ -82,7 +88,7 @@ pub enum MarkdownDocxError {
     Document(#[from] DocumentError),
     /// The body could not be read.
     #[error("markdown read failed: {0}")]
-    ReadFailed(anyhow::Error),
+    ReadFailed(rootcause::Report),
 }
 
 /// Exports markdown documents as Word files.
@@ -126,7 +132,9 @@ impl<M: ExternalMarkdownReader, I: StaticImageReader> MarkdownDocxExporter<M, I>
             .markdown
             .external_markdown(&document.document_id)
             .await
-            .map_err(MarkdownDocxError::ReadFailed)?;
+            .map_err(|error| {
+                MarkdownDocxError::ReadFailed(rootcause::Report::new(error).into_dynamic())
+            })?;
         let span = tracing::Span::current();
         span.record("markdown_len", markdown.len());
 
@@ -166,38 +174,39 @@ impl<M: ExternalMarkdownReader, I: StaticImageReader> MarkdownDocxExporter<M, I>
     /// destination. One that fails to read, or would pass a limit, is left
     /// out and stays a link.
     async fn read_images(&self, destinations: &[String]) -> HashMap<String, Vec<u8>> {
+        let mut seen = HashSet::new();
         let mut files: Vec<(String, Uuid)> = Vec::new();
+        let mut skipped = 0_usize;
         for destination in destinations {
+            if !seen.insert(destination.as_str()) {
+                continue;
+            }
             let Some(file_id) = static_file_id(destination, &self.origins.static_files) else {
                 continue;
             };
-            if files.iter().any(|(seen, _)| seen == destination) {
-                continue;
+            if files.len() < MAX_IMAGES {
+                files.push((destination.clone(), file_id));
+            } else {
+                skipped += 1;
             }
-            files.push((destination.clone(), file_id));
         }
-        if files.len() > MAX_IMAGES {
-            tracing::info!(
-                skipped = files.len() - MAX_IMAGES,
-                "image count limit reached"
-            );
-            files.truncate(MAX_IMAGES);
+        if skipped > 0 {
+            tracing::info!(skipped, "image count limit reached");
         }
 
         let images = &self.images;
-        let reads: Vec<_> = stream::iter(files)
+        let mut reads = stream::iter(files)
             .map(|(destination, file_id)| async move {
                 let read = images.read_image(file_id, MAX_IMAGE_BYTES).await;
                 (destination, file_id, read)
             })
-            .buffered(IMAGE_READS_IN_FLIGHT)
-            .collect()
-            .await;
+            .buffered(IMAGE_READS_IN_FLIGHT);
 
-        // Kept in document order until the total budget runs out.
+        // Kept in document order until the total budget runs out; reading
+        // stops there, so at most the budget is held.
         let mut total = 0;
         let mut embedded = HashMap::new();
-        for (destination, file_id, read) in reads {
+        while let Some((destination, file_id, read)) = reads.next().await {
             let bytes = match read {
                 Ok(bytes) => bytes,
                 Err(error) => {
@@ -206,8 +215,8 @@ impl<M: ExternalMarkdownReader, I: StaticImageReader> MarkdownDocxExporter<M, I>
                 }
             };
             if total + bytes.len() > MAX_TOTAL_IMAGE_BYTES {
-                tracing::info!(%file_id, "image byte budget reached; kept as a link");
-                continue;
+                tracing::info!(%file_id, "image byte budget reached; later images kept as links");
+                break;
             }
             total += bytes.len();
             embedded.insert(destination, bytes);

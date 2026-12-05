@@ -12,8 +12,12 @@ const FILE_B: &str = "0190f3a2-6c1d-7c4e-9a43-1b2c3d4e5f61";
 struct Markdown(Option<String>);
 
 impl ExternalMarkdownReader for Markdown {
-    async fn external_markdown(&self, _document_id: &str) -> anyhow::Result<String> {
-        self.0.clone().context("lexical service unavailable")
+    type Err = std::io::Error;
+
+    async fn external_markdown(&self, _document_id: &str) -> Result<String, Self::Err> {
+        self.0
+            .clone()
+            .ok_or_else(|| std::io::Error::other("lexical service unavailable"))
     }
 }
 
@@ -24,10 +28,12 @@ struct Images {
 }
 
 impl StaticImageReader for Images {
-    async fn read_image(&self, file_id: Uuid, _max_bytes: usize) -> anyhow::Result<Vec<u8>> {
+    type Err = std::io::Error;
+
+    async fn read_image(&self, file_id: Uuid, _max_bytes: usize) -> Result<Vec<u8>, Self::Err> {
         self.reads.lock().unwrap().push(file_id);
         if self.failing == Some(file_id) {
-            anyhow::bail!("file not found");
+            return Err(std::io::Error::other("file not found"));
         }
         Ok(base64::engine::general_purpose::STANDARD
             .decode(PNG_1X1)
