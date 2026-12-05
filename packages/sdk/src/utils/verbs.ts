@@ -237,7 +237,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'renderCanvas',
     rejected: 'declineCall',
     read: `
-      getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
+      exportDocumentMarkdownDocx getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
       meetingInvitePermissions getCallRecord getCallSharePermissions previewSmartTag getActivity getChannel
       getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCompany getCompanyByDomain
       getCrmPipeline getCrmPipelinePermissions getCrmPipelineStageRequirements getCrmPipelineTable

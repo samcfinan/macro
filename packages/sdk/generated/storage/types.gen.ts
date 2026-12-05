@@ -35574,6 +35574,52 @@ export type WriteDocumentMarkdownResponses = {
 
 export type WriteDocumentMarkdownResponse = WriteDocumentMarkdownResponses[keyof WriteDocumentMarkdownResponses];
 
+export type ExportDocumentMarkdownDocxData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/markdown/docx';
+};
+
+export type ExportDocumentMarkdownDocxErrors = {
+    /**
+     * Not a markdown document
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The body could not be read
+     */
+    502: ErrorResponse;
+};
+
+export type ExportDocumentMarkdownDocxError = ExportDocumentMarkdownDocxErrors[keyof ExportDocumentMarkdownDocxErrors];
+
+export type ExportDocumentMarkdownDocxResponses = {
+    /**
+     * The document as a Word file
+     */
+    200: Array<number>;
+};
+
+export type ExportDocumentMarkdownDocxResponse = ExportDocumentMarkdownDocxResponses[keyof ExportDocumentMarkdownDocxResponses];
+
 export type PermanentlyDeleteDocumentData = {
     body?: never;
     path: {
