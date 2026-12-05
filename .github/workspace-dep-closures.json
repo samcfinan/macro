@@ -13741,6 +13741,10 @@
     "macro_uuid": [
       "crates/macro_uuid"
     ],
+    "markdown_docx": [
+      "crates/markdown_docx",
+      "crates/workspace-hack"
+    ],
     "maybe_send": [
       "crates/maybe_send"
     ],

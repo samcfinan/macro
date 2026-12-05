@@ -187,6 +187,7 @@ members = [
   "crates/capsolver_emulator",
   "crates/ai_engine",
   "crates/docx_engine",
+  "crates/markdown_docx",
   "crates/fig_engine",
   "crates/pptx_engine",
   "crates/psd_engine",
@@ -366,6 +367,8 @@ csv = "1"
 csv-core = "0.1.13"
 dashmap = "6.1.0"
 derive_setters = "0.1.8"
+# PNG pictures only: callers decode and re-encode images themselves.
+docx-rs = { version = "0.4.22", default-features = false }
 dateparser = "0.2.1"
 determinator = "0.12.0"
 dotenvy = "0.15.7"
