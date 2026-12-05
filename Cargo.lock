@@ -5180,7 +5180,7 @@ dependencies = [
  "wiremock",
  "workspace-hack",
  "zeroize",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -5928,7 +5928,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "workspace-hack",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -7434,6 +7434,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "tungstenite 0.27.0",
+ "url",
  "urlencoding",
  "user_api_key",
  "utoipa",
@@ -7444,7 +7445,7 @@ dependencies = [
  "wiremock",
  "work_feed",
  "workspace-hack",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -7602,6 +7603,7 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
+ "markdown_docx",
  "messages",
  "mockall",
  "model",
@@ -7628,6 +7630,7 @@ dependencies = [
  "shared_entity_registry",
  "sqlx",
  "sqs_client",
+ "static_file_service_client",
  "sync_service_client",
  "system_skills",
  "task_dedup",
@@ -7638,10 +7641,28 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-segmentation",
+ "url",
+ "urlencoding",
  "utoipa",
  "uuid",
  "wiremock",
  "workspace-hack",
+]
+
+[[package]]
+name = "docx-rs"
+version = "0.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7fdf00e8af6d0b3e92d4bbf9b76f773d8b84ea80f310324ad16cbdc2e653e02c"
+dependencies = [
+ "base64 0.22.1",
+ "crc32fast",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "thiserror 2.0.18",
+ "zip 8.6.0",
 ]
 
 [[package]]
@@ -7698,7 +7719,7 @@ dependencies = [
  "tracing-opentelemetry",
  "urlencoding",
  "workspace-hack",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -14015,6 +14036,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e2e65a1a2e43cfcb47a895c4c8b10d1f4a61097f9f254f183aee60cad9c651d"
 
 [[package]]
+name = "markdown_docx"
+version = "0.1.0"
+dependencies = [
+ "docx-rs",
+ "image",
+ "nom 8.0.0",
+ "pulldown-cmark",
+ "rootcause",
+ "serde_json",
+ "thiserror 2.0.18",
+ "workspace-hack",
+ "zip 9.0.5",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15066,7 +15102,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "workspace-hack",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -16429,7 +16465,7 @@ dependencies = [
  "thiserror 2.0.18",
  "url",
  "zeroize",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -17752,6 +17788,7 @@ version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
 dependencies = [
+ "encoding_rs",
  "memchr",
 ]
 
@@ -23551,7 +23588,7 @@ dependencies = [
  "tracing",
  "walkdir",
  "workspace-hack",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -23772,7 +23809,7 @@ dependencies = [
  "url",
  "utoipa",
  "utoipa-swagger-ui-vendored",
- "zip",
+ "zip 9.0.5",
 ]
 
 [[package]]
@@ -25425,6 +25462,7 @@ dependencies = [
  "prettyplease",
  "proc-macro2",
  "prost 0.12.6",
+ "quick-xml",
  "quote",
  "rand 0.10.1",
  "rand 0.8.6",
@@ -25497,7 +25535,7 @@ dependencies = [
  "xxhash-rust",
  "zerocopy",
  "zeroize",
- "zip",
+ "zip 9.0.5",
  "zstd",
  "zstd-safe",
  "zstd-sys",
@@ -25907,6 +25945,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "zip"
+version = "8.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d04a6b5381502aa6087c94c669499eb1602eb9c5e8198e534de571f7154809b"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "indexmap 2.14.0",
+ "memchr",
+ "typed-path",
+ "zopfli",
 ]
 
 [[package]]

@@ -1869,6 +1869,19 @@ export const storageServiceClient = {
     return result;
   },
 
+  /** A markdown document converted to a Word (.docx) file. */
+  async exportMarkdownDocx(
+    documentId: string,
+    init?: FetchWithTokenInit
+  ): Promise<
+    Result<Uint8Array<ArrayBuffer>, ResultError<FetchWithTokenErrorCode>[]>
+  > {
+    return dssFetch<Uint8Array<ArrayBuffer>>(
+      `/documents/${documentId}/markdown/docx`,
+      init
+    );
+  },
+
   async fetchCachedSnapshot(
     documentId: string
   ): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {

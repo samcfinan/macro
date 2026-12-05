@@ -361,7 +361,9 @@ clicks and Enter replace the list with a breadcrumbed detail. Those detail
 menus include Duplicate, Rename, Move to folder, and Delete. Code, CSV, image,
 video, canvas, PDF, DOCX, and unrecognized files also include Download. PDF
 details include Print, and DOCX files include Download DOCX. Markdown details
-use the document menu, which already includes Download. Spreadsheets keep the
+use the document menu, which already includes Download, and, behind the
+`enable-markdown-docx-export` flag (on in development), **Download as Word**,
+which saves the server's `.docx` export of the saved content. Spreadsheets keep the
 editor's Import and export menu for Excel and CSV downloads. Choose the current location
 breadcrumb to return to the list; choosing an ancestor file drops newer detail
 entries. Opening a list row or a sidebar shortcut (a favorite, or an item in the

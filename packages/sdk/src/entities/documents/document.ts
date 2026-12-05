@@ -613,6 +613,32 @@ export class Document
     return new Uint8Array(await (await this.download()).arrayBuffer());
   }
 
+  /**
+   * A markdown document or task converted to a Word (.docx) file. Images
+   * uploaded to Macro are embedded; other images stay links. Other file
+   * types throw; read an uploaded Word file with `bytes()`.
+   *
+   * @example Attach a document to an email as a Word file.
+   * ```js
+   * const docx = await document.wordFile();
+   * const name = `${await document.name()}.docx`;
+   * ```
+   *
+   * @readonly
+   * @mcp-exclude Returns raw bytes only; MCP calls carry JSON only.
+   */
+  async wordFile(): Promise<Uint8Array<ArrayBuffer>> {
+    const docx: unknown = unwrap(
+      await this.client.storage.exportDocumentMarkdownDocx({
+        path: { document_id: this.id },
+        parseAs: 'arrayBuffer',
+      }),
+    );
+    if (!(docx instanceof ArrayBuffer))
+      throw new MacroError('the Word export returned no file');
+    return new Uint8Array(docx);
+  }
+
   /** Fetch the stored file through its signed export URL, without the user's token. */
   private async download(): Promise<Response> {
     const { presigned_url } = unwrap(

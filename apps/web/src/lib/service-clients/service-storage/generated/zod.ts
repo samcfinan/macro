@@ -31755,6 +31755,14 @@ export const writeDocumentMarkdownResponse = zod
   );
 
 /**
+ * @summary Download a markdown document or task as a Word file. Images uploaded to
+Macro are embedded; other images stay links.
+ */
+export const exportDocumentMarkdownDocxParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+/**
  * @summary Permanently deletes a document.
  */
 export const permanentlyDeleteDocumentParams = zod.object({

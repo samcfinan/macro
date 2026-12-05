@@ -89,7 +89,7 @@ export function MarkdownHeader(props: {
       <BlockToolbar
         trailing={<ShareTrigger onClick={openShare} />}
         menuTools={markdownHeaderMenu(actions)}
-        ops={fileOperations}
+        ops={fileOperations()}
         id={documentId()}
         itemType="document"
         name={displayName() ?? ''}

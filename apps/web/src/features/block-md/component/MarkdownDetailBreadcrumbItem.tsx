@@ -138,7 +138,7 @@ export function MarkdownDetailBreadcrumbItem(props: {
               id={props.documentId}
               itemType="document"
               name={documentName()}
-              ops={fileOperations}
+              ops={fileOperations()}
               tools={[
                 // Drive and CRM details also open on phones, which offer
                 // neither version history nor wide mode.

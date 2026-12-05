@@ -200,7 +200,7 @@ function HomeMarkdownBreadcrumb(props: {
           id={documentId()}
           itemType="document"
           name={name()}
-          ops={fileOperations}
+          ops={fileOperations()}
           tools={[
             actions.history,
             actions.wideMode,

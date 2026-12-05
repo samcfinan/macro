@@ -1221,6 +1221,21 @@ fn test_state(
             ),
         ),
         #[cfg(feature = "ai_tools")]
+        markdown_docx: Arc::new(crate::domain::markdown_docx::MarkdownDocxExporter::new(
+            LexicalClient::new(
+                "unused-internal-key".to_string(),
+                "http://localhost/unused-lexical".to_string(),
+            ),
+            static_file_service_client::StaticFileServiceClient::new(
+                "unused-internal-key".to_string(),
+                "http://localhost/unused-static-files".to_string(),
+            ),
+            crate::domain::markdown_docx::DocxOrigins {
+                app: url::Url::parse("http://localhost/unused-app").unwrap(),
+                static_files: url::Url::parse("http://localhost/unused-static-files").unwrap(),
+            },
+        )),
+        #[cfg(feature = "ai_tools")]
         messages: Arc::new(messages::domain::api::MockMessageServiceApi::new()),
         spreadsheet: Arc::new(crate::domain::spreadsheet::SpreadsheetService::new(
             document_service.clone(),

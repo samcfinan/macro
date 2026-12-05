@@ -137,7 +137,7 @@ export function MobileMarkdownHeader(props: {
         id={documentId()}
         itemType="document"
         name={name()}
-        ops={fileOperations}
+        ops={fileOperations()}
         tools={mobileMarkdownHeaderMenu(actions, timerTool)}
         entity={headerEntity()}
         entityKind={markdownDocumentBlockName(kind())}
